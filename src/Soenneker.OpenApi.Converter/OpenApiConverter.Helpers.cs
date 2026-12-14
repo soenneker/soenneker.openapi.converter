@@ -48,7 +48,7 @@ public sealed partial class OpenApiConverter
             var mediaTypeObject = new JsonObject();
 
             if (schemaNode != null)
-                mediaTypeObject["schema"] = DeepCloneNode(schemaNode);
+                mediaTypeObject["schema"] = schemaNode.Parent == null ? schemaNode : schemaNode.DeepClone();
 
             content[mediaType] = mediaTypeObject;
         }
@@ -152,6 +152,10 @@ public sealed partial class OpenApiConverter
     {
         if (sourceObject == null || !sourceObject.TryGetPropertyValue(propertyName, out JsonNode? node) || node is not JsonArray jsonArray)
             return [];
+
+        if (jsonArray.Count == 0) return [];
+        if (jsonArray.Count == 1 && jsonArray[0] is JsonValue single && single.TryGetValue(out string? text))
+            return string.IsNullOrWhiteSpace(text) ? [] : [text.Trim()];
 
         var values = new List<string>(jsonArray.Count);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

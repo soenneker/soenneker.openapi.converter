@@ -26,11 +26,6 @@ public sealed partial class OpenApiConverter : IOpenApiConverter
 
     private static readonly string[] _httpMethods = ["get", "put", "post", "delete", "options", "head", "patch"];
 
-    private static readonly JsonSerializerOptions _jsonSerializerOptions = new()
-    {
-        WriteIndented = true
-    };
-
     private readonly IFileUtil _fileUtil;
     private readonly IMemoryStreamUtil _memoryStreamUtil;
 
@@ -111,11 +106,10 @@ public sealed partial class OpenApiConverter : IOpenApiConverter
     private async ValueTask<OpenApiDocument> BuildOpenApiDocument(JsonObject targetRoot, CancellationToken cancellationToken)
     {
         using MemoryStream stream = await _memoryStreamUtil.Get(cancellationToken).NoSync();
-        var writerOptions = new JsonWriterOptions { Indented = true };
         using (var writer = stream is IBufferWriter<byte> bufferWriter
-                   ? new Utf8JsonWriter(bufferWriter, writerOptions)
-                   : new Utf8JsonWriter(stream, writerOptions))
-            targetRoot.WriteTo(writer, _jsonSerializerOptions);
+                   ? new Utf8JsonWriter(bufferWriter)
+                   : new Utf8JsonWriter(stream))
+            targetRoot.WriteTo(writer);
         stream.Position = 0;
         ReadResult readResult = await OpenApiDocument.LoadAsync(stream, OpenApiConstants.Json, new OpenApiReaderSettings())
                                                      .NoSync();

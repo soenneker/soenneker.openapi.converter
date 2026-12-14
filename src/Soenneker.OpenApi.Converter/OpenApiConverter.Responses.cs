@@ -125,6 +125,10 @@ public sealed partial class OpenApiConverter
 
     private static string[] ResolveResponseMediaTypes(string[] produces, JsonObject? examplesObject, bool hasSchema)
     {
+        // ReadMediaTypes already normalized and deduplicated the inherited list.
+        if (examplesObject is not { Count: > 0 })
+            return produces.Length == 0 && hasSchema ? [_defaultBodyMediaType] : produces;
+
         var values = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 

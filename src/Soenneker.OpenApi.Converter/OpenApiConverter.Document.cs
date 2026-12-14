@@ -264,45 +264,42 @@ public sealed partial class OpenApiConverter
         CopyFieldIfPresent(operationObject, targetOperation, "externalDocs");
         CopyVendorExtensions(operationObject, targetOperation);
 
-        List<ParameterContext> mergedParameters = MergeParameters(sourceRoot, pathItem, operationObject, cancellationToken);
-        string[] consumes = ResolveEffectiveConsumesValues(sourceRoot, pathItem, operationObject);
-        string[] produces = ResolveEffectiveProducesValues(sourceRoot, pathItem, operationObject);
-
-        var nonBodyParameters = new List<ParameterContext>();
-        var formDataParameters = new List<ParameterContext>();
-        ParameterContext? bodyParameter = null;
-
-        for (int i = 0; i < mergedParameters.Count; i++)
+        var inherited = pathItem["parameters"] as JsonArray;
+        var local = operationObject["parameters"] as JsonArray;
+        int capacity = (inherited?.Count ?? 0) + (local?.Count ?? 0);
+        if (capacity > 0)
         {
-            ParameterContext parameter = mergedParameters[i];
-            string location = GetParameterLocation(parameter.Effective);
+            var merged = new OrderedDictionary<string, ParameterContext>(capacity, StringComparer.Ordinal);
+            AddParameterContexts(sourceRoot, inherited, merged, cancellationToken);
+            AddParameterContexts(sourceRoot, local, merged, cancellationToken);
 
-            if (IsNonBodyParameterLocation(location))
+            JsonArray? parameters = null;
+            List<ParameterContext>? formData = null;
+            ParameterContext? body = null;
+            foreach (ParameterContext parameter in merged.Values)
             {
-                nonBodyParameters.Add(parameter);
-                continue;
+                string location = GetParameterLocation(parameter.Effective);
+                if (IsNonBodyParameterLocation(location))
+                    (parameters ??= new JsonArray()).Add((JsonNode)ConvertParameter(parameter, cancellationToken));
+                else if (location == "body")
+                    body ??= parameter;
+                else if (location == "formData")
+                    (formData ??= []).Add(parameter);
             }
 
-            if (string.Equals(location, "body", StringComparison.Ordinal))
-            {
-                bodyParameter ??= parameter;
-                continue;
-            }
+            if (parameters != null)
+                targetOperation["parameters"] = parameters;
 
-            if (string.Equals(location, "formData", StringComparison.Ordinal))
-                formDataParameters.Add(parameter);
+            if (body != null || formData != null)
+            {
+                string[] consumes = ResolveEffectiveConsumesValues(sourceRoot, pathItem, operationObject);
+                JsonObject? requestBody = ConvertRequestBody(sourceRoot, body, formData, consumes, cancellationToken);
+                if (requestBody != null)
+                    targetOperation["requestBody"] = requestBody;
+            }
         }
 
-        JsonArray parameters = ConvertParameters(nonBodyParameters, cancellationToken);
-
-        if (parameters.Count > 0)
-            targetOperation["parameters"] = parameters;
-
-        JsonObject? requestBody = ConvertRequestBody(sourceRoot, bodyParameter, formDataParameters, consumes, cancellationToken);
-
-        if (requestBody != null)
-            targetOperation["requestBody"] = requestBody;
-
+        string[] produces = ResolveEffectiveProducesValues(sourceRoot, pathItem, operationObject);
         if (TryGetJsonObject(operationObject, "responses", out JsonObject? responsesObject))
             targetOperation["responses"] = ConvertResponses(responsesObject!, produces, cancellationToken);
         else

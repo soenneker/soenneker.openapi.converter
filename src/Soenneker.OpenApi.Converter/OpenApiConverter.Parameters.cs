@@ -10,24 +10,7 @@ namespace Soenneker.OpenApi.Converter;
 /// </summary>
 public sealed partial class OpenApiConverter
 {
-    private List<ParameterContext> MergeParameters(JsonObject sourceRoot, JsonObject pathItem, JsonObject operationObject, CancellationToken cancellationToken)
-    {
-        var merged = new List<(string Key, ParameterContext Context)>();
-
-        AddParameterContexts(sourceRoot, pathItem["parameters"] as JsonArray, merged, cancellationToken);
-        AddParameterContexts(sourceRoot, operationObject["parameters"] as JsonArray, merged, cancellationToken);
-
-        var result = new List<ParameterContext>(merged.Count);
-
-        for (int i = 0; i < merged.Count; i++)
-        {
-            result.Add(merged[i].Context);
-        }
-
-        return result;
-    }
-
-    private void AddParameterContexts(JsonObject sourceRoot, JsonArray? parametersArray, List<(string Key, ParameterContext Context)> merged,
+    private void AddParameterContexts(JsonObject sourceRoot, JsonArray? parametersArray, OrderedDictionary<string, ParameterContext> merged,
         CancellationToken cancellationToken)
     {
         if (parametersArray == null || parametersArray.Count == 0)
@@ -42,27 +25,8 @@ public sealed partial class OpenApiConverter
 
             JsonObject effectiveParameter = ResolveEffectiveParameter(sourceRoot, originalParameter);
             string mergeKey = GetParameterMergeKey(originalParameter, effectiveParameter);
-            var context = new ParameterContext(originalParameter, effectiveParameter);
-            int existingIndex = FindParameterContextIndex(merged, mergeKey);
-
-            if (existingIndex >= 0)
-                merged[existingIndex] = (mergeKey, context);
-            else
-                merged.Add((mergeKey, context));
+            merged[mergeKey] = new ParameterContext(originalParameter, effectiveParameter);
         }
-    }
-
-    private JsonArray ConvertParameters(List<ParameterContext> parameters, CancellationToken cancellationToken)
-    {
-        var result = new JsonArray();
-
-        for (int i = 0; i < parameters.Count; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            result.Add((JsonNode?)ConvertParameter(parameters[i], cancellationToken));
-        }
-
-        return result;
     }
 
     private JsonObject ConvertParameter(ParameterContext parameterContext, CancellationToken cancellationToken)
@@ -108,14 +72,14 @@ public sealed partial class OpenApiConverter
         return target;
     }
 
-    private JsonObject? ConvertRequestBody(JsonObject sourceRoot, ParameterContext? bodyParameter, List<ParameterContext> formDataParameters,
+    private JsonObject? ConvertRequestBody(JsonObject sourceRoot, ParameterContext? bodyParameter, List<ParameterContext>? formDataParameters,
         string[] consumes, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (formDataParameters.Count > 0)
+        if (formDataParameters is { Count: > 0 })
         {
-            if (TryConvertRequestBodyRef(sourceRoot, formDataParameters, out JsonObject? requestBodyRef))
+            if (formDataParameters.Count == 1 && TryConvertRequestBodyRef(sourceRoot, formDataParameters[0], out JsonObject? requestBodyRef))
                 return requestBodyRef;
 
             // Swagger 2 should not mix body and formData, but some documents do. Prefer formData so the payload remains representable in OpenAPI 3.
@@ -125,7 +89,7 @@ public sealed partial class OpenApiConverter
         if (bodyParameter == null)
             return null;
 
-        if (TryConvertRequestBodyRef(sourceRoot, [bodyParameter], out JsonObject? bodyRequestBodyRef))
+        if (TryConvertRequestBodyRef(sourceRoot, bodyParameter, out JsonObject? bodyRequestBodyRef))
             return bodyRequestBodyRef;
 
         return ConvertSingleBodyRequestBody(bodyParameter, consumes, cancellationToken);
@@ -179,14 +143,9 @@ public sealed partial class OpenApiConverter
         return target;
     }
 
-    private bool TryConvertRequestBodyRef(JsonObject sourceRoot, List<ParameterContext> parameters, out JsonObject? requestBodyRef)
+    private bool TryConvertRequestBodyRef(JsonObject sourceRoot, ParameterContext parameter, out JsonObject? requestBodyRef)
     {
         requestBodyRef = null;
-
-        if (parameters.Count != 1)
-            return false;
-
-        ParameterContext parameter = parameters[0];
 
         if (!IsPureRefObject(parameter.Original) || !TryGetRefValue(parameter.Original, out string? reference))
             return false;
@@ -244,17 +203,6 @@ public sealed partial class OpenApiConverter
             return parameterObject;
 
         return ResolveTopLevelParameterReference(sourceRoot, nestedReference!, visited) ?? parameterObject;
-    }
-
-    private static int FindParameterContextIndex(List<(string Key, ParameterContext Context)> merged, string mergeKey)
-    {
-        for (int i = 0; i < merged.Count; i++)
-        {
-            if (string.Equals(merged[i].Key, mergeKey, StringComparison.Ordinal))
-                return i;
-        }
-
-        return -1;
     }
 
     private string GetParameterMergeKey(JsonObject originalParameter, JsonObject effectiveParameter)
