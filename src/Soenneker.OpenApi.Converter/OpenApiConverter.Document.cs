@@ -51,7 +51,7 @@ public sealed partial class OpenApiConverter
         string[] schemes = ResolveServerSchemes(sourceRoot);
         string basePath = GetStringValueOrDefault(sourceRoot, "basePath", string.Empty);
         var servers = new JsonArray();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? seen = schemes.Length > 1 ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
 
         for (int i = 0; i < schemes.Length; i++)
         {
@@ -62,7 +62,7 @@ public sealed partial class OpenApiConverter
 
             string url = BuildServerUrl(scheme, host!, basePath);
 
-            if (seen.Add(url))
+            if (seen is null || seen.Add(url))
                 servers.Add((JsonNode?)new JsonObject { ["url"] = url });
         }
 

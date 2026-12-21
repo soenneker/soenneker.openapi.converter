@@ -149,8 +149,8 @@ public sealed partial class OpenApiConverter
         };
 
         var properties = new JsonObject();
-        var required = new JsonArray();
-        var requiredNames = new HashSet<string>(StringComparer.Ordinal);
+        JsonArray? required = null;
+        HashSet<string>? requiredNames = null;
         bool containsFile = false;
 
         for (int i = 0; i < formDataParameters.Count; i++)
@@ -165,8 +165,9 @@ public sealed partial class OpenApiConverter
             JsonNode? propertySchema = BuildSchemaFromTypeFields(parameter, includeDescription: true, cancellationToken) ?? new JsonObject();
             properties[propertyName!] = propertySchema;
 
-            if (TryGetBooleanValue(parameter, "required", out bool isRequired) && isRequired && requiredNames.Add(propertyName!))
-                required.Add((JsonNode?)propertyName);
+            if (TryGetBooleanValue(parameter, "required", out bool isRequired) && isRequired &&
+                (requiredNames ??= new HashSet<string>(StringComparer.Ordinal)).Add(propertyName!))
+                (required ??= new JsonArray()).Add((JsonNode?)propertyName);
 
             if (TryGetStringValue(parameter, "type", out string? type) &&
                 string.Equals(type, "file", StringComparison.Ordinal))
@@ -177,7 +178,7 @@ public sealed partial class OpenApiConverter
 
         schema["properties"] = properties;
 
-        if (required.Count > 0)
+        if (required is not null)
             schema["required"] = required;
 
         return (schema, containsFile);
