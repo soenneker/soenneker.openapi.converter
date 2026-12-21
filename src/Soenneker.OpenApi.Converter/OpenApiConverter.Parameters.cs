@@ -86,13 +86,13 @@ public sealed partial class OpenApiConverter
             return ConvertFormDataRequestBody(formDataParameters, consumes, cancellationToken);
         }
 
-        if (bodyParameter == null)
+        if (bodyParameter is not { } body)
             return null;
 
-        if (TryConvertRequestBodyRef(sourceRoot, bodyParameter, out JsonObject? bodyRequestBodyRef))
+        if (TryConvertRequestBodyRef(sourceRoot, body, out JsonObject? bodyRequestBodyRef))
             return bodyRequestBodyRef;
 
-        return ConvertSingleBodyRequestBody(bodyParameter, consumes, cancellationToken);
+        return ConvertSingleBodyRequestBody(body, consumes, cancellationToken);
     }
 
     private JsonObject? ConvertSingleBodyRequestBody(ParameterContext bodyParameter, string[] consumes, CancellationToken cancellationToken)

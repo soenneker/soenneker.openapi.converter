@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Soenneker.OpenApi.Converter;
 
-internal sealed class ParameterContext
+internal readonly struct ParameterContext
 {
     public ParameterContext(JsonObject original, JsonObject effective)
     {

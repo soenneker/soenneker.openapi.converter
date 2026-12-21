@@ -22,7 +22,9 @@ public sealed partial class OpenApiConverter
                     jsonValue.TryGetValue(out string? reference) &&
                     !string.IsNullOrWhiteSpace(reference))
                 {
-                    jsonObject[propertyName] = RewriteRefString(reference!);
+                    string rewritten = RewriteRefString(reference);
+                    if (!ReferenceEquals(rewritten, reference))
+                        jsonObject[propertyName] = rewritten;
                     continue;
                 }
 
@@ -44,16 +46,16 @@ public sealed partial class OpenApiConverter
             return value;
 
         if (value.StartsWith("#/definitions/", StringComparison.Ordinal))
-            return "#/components/schemas/" + value["#/definitions/".Length..];
+            return string.Concat("#/components/schemas/", value.AsSpan("#/definitions/".Length));
 
         if (value.StartsWith("#/parameters/", StringComparison.Ordinal))
-            return "#/components/parameters/" + value["#/parameters/".Length..];
+            return string.Concat("#/components/parameters/", value.AsSpan("#/parameters/".Length));
 
         if (value.StartsWith("#/responses/", StringComparison.Ordinal))
-            return "#/components/responses/" + value["#/responses/".Length..];
+            return string.Concat("#/components/responses/", value.AsSpan("#/responses/".Length));
 
         if (value.StartsWith("#/securityDefinitions/", StringComparison.Ordinal))
-            return "#/components/securitySchemes/" + value["#/securityDefinitions/".Length..];
+            return string.Concat("#/components/securitySchemes/", value.AsSpan("#/securityDefinitions/".Length));
 
         return value;
     }
@@ -64,7 +66,7 @@ public sealed partial class OpenApiConverter
             return value;
 
         if (value.StartsWith("#/parameters/", StringComparison.Ordinal))
-            return "#/components/requestBodies/" + value["#/parameters/".Length..];
+            return string.Concat("#/components/requestBodies/", value.AsSpan("#/parameters/".Length));
 
         return RewriteRefString(value);
     }

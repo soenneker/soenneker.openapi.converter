@@ -161,7 +161,7 @@ public sealed partial class OpenApiConverter
             return null;
 
         var target = new JsonObject();
-        string[] globalConsumes = ResolveEffectiveConsumesValues(sourceRoot, null, null);
+        string[] globalConsumes = ReadMediaTypes(sourceRoot, "consumes");
 
         foreach ((string parameterName, JsonNode? parameterNode) in parametersObject!)
         {
@@ -208,7 +208,7 @@ public sealed partial class OpenApiConverter
         if (!TryGetJsonObject(sourceRoot, "responses", out JsonObject? responsesObject))
             return null;
 
-        string[] produces = ResolveEffectiveProducesValues(sourceRoot, null, null);
+        string[] produces = ReadMediaTypes(sourceRoot, "produces");
         return ConvertResponses(responsesObject!, produces, cancellationToken);
     }
 
@@ -219,6 +219,8 @@ public sealed partial class OpenApiConverter
         if (!TryGetJsonObject(sourceRoot, "paths", out JsonObject? sourcePaths))
             return targetPaths;
 
+        string[] globalConsumes = ReadMediaTypes(sourceRoot, "consumes");
+        string[] globalProduces = ReadMediaTypes(sourceRoot, "produces");
         foreach ((string pathKey, JsonNode? pathNode) in sourcePaths!)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -232,6 +234,8 @@ public sealed partial class OpenApiConverter
             CopyFieldIfPresent(sourcePathItem, targetPathItem, "description");
             CopyVendorExtensions(sourcePathItem, targetPathItem);
 
+            string[] pathConsumes = ResolveMediaTypes(sourcePathItem, "consumes", globalConsumes);
+            string[] pathProduces = ResolveMediaTypes(sourcePathItem, "produces", globalProduces);
             for (int i = 0; i < _httpMethods.Length; i++)
             {
                 string method = _httpMethods[i];
@@ -239,7 +243,7 @@ public sealed partial class OpenApiConverter
                 if (!sourcePathItem.TryGetPropertyValue(method, out JsonNode? operationNode) || operationNode is not JsonObject operationObject)
                     continue;
 
-                targetPathItem[method] = ConvertOperation(sourceRoot, sourcePathItem, operationObject, cancellationToken);
+                targetPathItem[method] = ConvertOperation(sourceRoot, sourcePathItem, operationObject, pathConsumes, pathProduces, cancellationToken);
             }
 
             if (targetPathItem.Count > 0)
@@ -249,7 +253,8 @@ public sealed partial class OpenApiConverter
         return targetPaths;
     }
 
-    private JsonObject ConvertOperation(JsonObject sourceRoot, JsonObject pathItem, JsonObject operationObject, CancellationToken cancellationToken)
+    private JsonObject ConvertOperation(JsonObject sourceRoot, JsonObject pathItem, JsonObject operationObject,
+        string[] pathConsumes, string[] pathProduces, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -292,14 +297,14 @@ public sealed partial class OpenApiConverter
 
             if (body != null || formData != null)
             {
-                string[] consumes = ResolveEffectiveConsumesValues(sourceRoot, pathItem, operationObject);
+                string[] consumes = ResolveMediaTypes(operationObject, "consumes", pathConsumes);
                 JsonObject? requestBody = ConvertRequestBody(sourceRoot, body, formData, consumes, cancellationToken);
                 if (requestBody != null)
                     targetOperation["requestBody"] = requestBody;
             }
         }
 
-        string[] produces = ResolveEffectiveProducesValues(sourceRoot, pathItem, operationObject);
+        string[] produces = ResolveMediaTypes(operationObject, "produces", pathProduces);
         if (TryGetJsonObject(operationObject, "responses", out JsonObject? responsesObject))
             targetOperation["responses"] = ConvertResponses(responsesObject!, produces, cancellationToken);
         else

@@ -52,8 +52,7 @@ public sealed partial class OpenApiConverter : IOpenApiConverter
 
         OpenApiDocument document = await BuildOpenApiDocument(targetRoot, cancellationToken)
             .NoSync();
-        return await SerializeOpenApiDocument(document)
-            .NoSync();
+        return SerializeOpenApiDocument(document);
     }
 
     public async ValueTask<string> ConvertFile(string sourcePath, string targetPath, CancellationToken cancellationToken = default)
@@ -120,9 +119,9 @@ public sealed partial class OpenApiConverter : IOpenApiConverter
         return readResult.Document;
     }
 
-    private static async ValueTask<string> SerializeOpenApiDocument(OpenApiDocument document)
+    private static string SerializeOpenApiDocument(OpenApiDocument document)
     {
-        await using var stringWriter = new StringWriter(new StringBuilder(4096));
+        using var stringWriter = new StringWriter(new StringBuilder(4096));
         var writer = new OpenApiJsonWriter(stringWriter);
         document.SerializeAsV3(writer);
 

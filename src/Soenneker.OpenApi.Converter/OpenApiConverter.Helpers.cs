@@ -9,29 +9,10 @@ namespace Soenneker.OpenApi.Converter;
 /// </summary>
 public sealed partial class OpenApiConverter
 {
-    private string[] ResolveEffectiveConsumesValues(JsonObject sourceRoot, JsonObject? pathItem, JsonObject? operationObject)
+    private static string[] ResolveMediaTypes(JsonObject source, string propertyName, string[] inherited)
     {
-        return ResolveEffectiveMediaTypes("consumes", sourceRoot, pathItem, operationObject);
-    }
-
-    private string[] ResolveEffectiveProducesValues(JsonObject sourceRoot, JsonObject? pathItem, JsonObject? operationObject)
-    {
-        return ResolveEffectiveMediaTypes("produces", sourceRoot, pathItem, operationObject);
-    }
-
-    private string[] ResolveEffectiveMediaTypes(string propertyName, JsonObject sourceRoot, JsonObject? pathItem, JsonObject? operationObject)
-    {
-        string[] operationValues = ReadMediaTypes(operationObject, propertyName);
-
-        if (operationValues.Length > 0)
-            return operationValues;
-
-        string[] pathValues = ReadMediaTypes(pathItem, propertyName);
-
-        if (pathValues.Length > 0)
-            return pathValues;
-
-        return ReadMediaTypes(sourceRoot, propertyName);
+        string[] values = ReadMediaTypes(source, propertyName);
+        return values.Length == 0 ? inherited : values;
     }
 
     private JsonObject CreateContentObject(JsonNode? schemaNode, string[] mediaTypes)
@@ -157,8 +138,9 @@ public sealed partial class OpenApiConverter
         if (jsonArray.Count == 1 && jsonArray[0] is JsonValue single && single.TryGetValue(out string? text))
             return string.IsNullOrWhiteSpace(text) ? [] : [text.Trim()];
 
-        var values = new List<string>(jsonArray.Count);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var values = new string[jsonArray.Count];
+        int count = 0;
+        HashSet<string>? seen = jsonArray.Count > 8 ? new(StringComparer.OrdinalIgnoreCase) : null;
 
         for (int i = 0; i < jsonArray.Count; i++)
         {
@@ -167,11 +149,11 @@ public sealed partial class OpenApiConverter
 
             string normalized = value.Trim();
 
-            if (seen.Add(normalized))
-                values.Add(normalized);
+            if (seen != null ? seen.Add(normalized) : !values.AsSpan(0, count).Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                values[count++] = normalized;
         }
 
-        return values.ToArray();
+        return count == values.Length ? values : values[..count];
     }
 
     private static bool TryGetJsonObject(JsonObject source, string propertyName, out JsonObject? value)
