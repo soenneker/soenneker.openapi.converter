@@ -14,6 +14,20 @@ public sealed class OpenApiConverterTests : HostedUnitTest
     }
 
     [Test]
+    public async System.Threading.Tasks.Task Concurrent_serializations_keep_document_text_isolated(System.Threading.CancellationToken cancellationToken)
+    {
+        await System.Threading.Tasks.Parallel.ForAsync(0, 64, cancellationToken, async (index, token) =>
+        {
+            string title = $"Document-{index}-" + new string('x', index % 3 == 0 ? 6_000 : 8);
+            string source = """{"swagger":"2.0","info":{"title":"TITLE","version":"1"},"paths":{}}""".Replace("TITLE", title);
+            string json = await _util.Convert(source, token);
+            using var result = System.Text.Json.JsonDocument.Parse(json);
+            if (result.RootElement.GetProperty("info").GetProperty("title").GetString() != title)
+                throw new System.InvalidOperationException("Serialized title did not match its document.");
+        });
+    }
+
+    [Test]
     public async System.Threading.Tasks.Task PreservesMediaTypePrecedenceAndRewritesReferences()
     {
         const string swagger = """
