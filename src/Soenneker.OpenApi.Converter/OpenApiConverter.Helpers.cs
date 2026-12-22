@@ -289,12 +289,6 @@ public sealed partial class OpenApiConverter
         return !string.IsNullOrWhiteSpace(parameterName);
     }
 
-    private static string EncodeJsonPointerSegment(string value)
-    {
-        return value.Replace("~", "~0", StringComparison.Ordinal)
-                    .Replace("/", "~1", StringComparison.Ordinal);
-    }
-
     private static JsonObject? TryGetJsonObjectValue(JsonObject source, string propertyName)
     {
         return source.TryGetPropertyValue(propertyName, out JsonNode? node) && node is JsonObject jsonObject ? jsonObject : null;

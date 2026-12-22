@@ -169,7 +169,7 @@ public sealed partial class OpenApiConverter
 
         requestBodyRef = new JsonObject
         {
-            ["$ref"] = $"#/components/requestBodies/{EncodeJsonPointerSegment(parameterName!)}"
+            ["$ref"] = JsonPointerToken.Append("#/components/requestBodies/", parameterName!)
         };
 
         return true;
